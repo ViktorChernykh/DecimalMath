@@ -8,6 +8,14 @@
 import Foundation
 
 public extension CodingUserInfoKey {
+	/// Selects the object or number form when encoding `Decimals`.
+	static let decimalsEncoding: CodingUserInfoKey = {
+		guard let key: CodingUserInfoKey = .init(rawValue: "decimalsEncoding") else {
+			fatalError("Unable to create CodingUserInfoKey.decimalsEncoding")
+		}
+		return key
+	}()
+
 	static let scale: CodingUserInfoKey = {
 		guard let key: CodingUserInfoKey = .init(rawValue: "scale") else {
 			fatalError("Unable to create CodingUserInfoKey.scale")
@@ -321,6 +329,29 @@ public struct Decimals: Codable, Sendable, CustomStringConvertible {
 			return
 		}
 		throw DecodingError.dataCorruptedError(in: container, debugDescription: "Expected decimal number")
+	}
+
+	/// Encodes the stored parts by default, or the exact number when requested.
+	///
+	/// - Parameter encoder: Set `userInfo[.decimalsEncoding]` to `DecimalsEncodingType.number`
+	///   to write a number. An absent value or another type keeps the object form.
+	/// - Throws: An error from the encoder.
+	public func encode(to encoder: any Encoder) throws {
+		let encoding: DecimalsEncodingType =
+			encoder.userInfo[.decimalsEncoding] as? DecimalsEncodingType ?? .object
+
+		switch encoding {
+		case .object:
+			// Preserve the stored scale, including zero and negative scales.
+			var container: KeyedEncodingContainer<CodingKeys> =
+				encoder.container(keyedBy: CodingKeys.self)
+			try container.encode(units, forKey: .units)
+			try container.encode(scale, forKey: .scale)
+		case .number:
+			// Decimal keeps the value without passing through binary floating point.
+			var container: any SingleValueEncodingContainer = encoder.singleValueContainer()
+			try container.encode(decimal)
+		}
 	}
 
 	/// Changes the scale by multiplying or dividing the underlying `units` by 10^Δ.
